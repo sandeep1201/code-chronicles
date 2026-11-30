@@ -106,7 +106,7 @@ Follow `APPLIED-SYSTEM-DESIGN-PLAN.md` and `FAMOUS-SYSTEMS-CASE-STUDIES-PLAN.md`
 | Order | Slug | LinkedIn draft | Published | LinkedIn posted |
 |-------|------|----------------|-----------|-----------------|
 | 1 | `system-design-payment-system` | ✅ | ☑ | ☑ |
-| 2 | `system-design-feed-fan-out-write-vs-read` | ✅ | ☐ | ☐ |
+| 2 | `system-design-feed-fan-out-write-vs-read` | ✅ | ☑ | ☐ |
 
 ### Module 11 — data-at-scale
 
@@ -124,12 +124,12 @@ Follow `APPLIED-SYSTEM-DESIGN-PLAN.md` and `FAMOUS-SYSTEMS-CASE-STUDIES-PLAN.md`
 | Module 7 (6 posts) | Published on site + LinkedIn ✅ |
 | Module 8 (3 posts) | Published on site + LinkedIn ✅ |
 | Module 9 (2 posts) | Published on site + LinkedIn ✅ |
-| Module 10 | Payment published; feed/chat/notification drafts |
+| Module 10 | Payment + fan-out published; chat/notification drafts |
 | Module 11 | Rate limiter published; search/stream TBD |
 | Part 3 famous systems | Planned only |
 
-**Current focus:** Publish + LinkedIn for fan-out on write vs read (humanized draft + `.social` ready).
+**Current focus:** LinkedIn for fan-out; next Module 10 notification system.
 
 ---
 
-*Last updated: 2026-11-29 — Fan-out draft humanized; publish target 2026-11-30.*
+*Last updated: 2026-11-30 — Module 10 #2 published (Fan-Out on Write vs Read).*
