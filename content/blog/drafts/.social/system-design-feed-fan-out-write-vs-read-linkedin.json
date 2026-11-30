@@ -1,0 +1,3 @@
+{
+  "text": "Fan-out on write felt fast — until someone with 4 million followers posted.\n\nFour million inbox inserts on one write path. Replication lag, empty timelines, twenty minutes of pain. We had optimized read without a plan for hot users.\n\nNew case study: push vs pull, celebrity threshold, hybrid merge, async fan-out workers, and Redis/Cassandra inbox patterns.\n\nhttps://blog.sandeepallala.com/blog/system-design-feed-fan-out-write-vs-read\n\n#systemdesign #softwarearchitecture #interviews #backend"
+}

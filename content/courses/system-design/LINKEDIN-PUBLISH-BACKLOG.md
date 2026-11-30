@@ -106,12 +106,13 @@ Follow `APPLIED-SYSTEM-DESIGN-PLAN.md` and `FAMOUS-SYSTEMS-CASE-STUDIES-PLAN.md`
 | Order | Slug | LinkedIn draft | Published | LinkedIn posted |
 |-------|------|----------------|-----------|-----------------|
 | 1 | `system-design-payment-system` | ✅ | ☑ | ☑ |
+| 2 | `system-design-feed-fan-out-write-vs-read` | ✅ | ☐ | ☐ |
 
 ### Module 11 — data-at-scale
 
 | Order | Slug | LinkedIn draft | Published | LinkedIn posted |
 |-------|------|----------------|-----------|-----------------|
-| 1 | `system-design-rate-limiter` | ✅ | ☐ | ☐ |
+| 1 | `system-design-rate-limiter` | ✅ | ☑ | ☑ |
 
 ---
 
@@ -127,8 +128,8 @@ Follow `APPLIED-SYSTEM-DESIGN-PLAN.md` and `FAMOUS-SYSTEMS-CASE-STUDIES-PLAN.md`
 | Module 11 | Rate limiter published; search/stream TBD |
 | Part 3 famous systems | Planned only |
 
-**Current focus:** LinkedIn for rate limiter; Module 10 drafts (feed fan-out) still queued.
+**Current focus:** Publish + LinkedIn for fan-out on write vs read (humanized draft + `.social` ready).
 
 ---
 
-*Last updated: 2026-11-24 — Module 11 #1 published (Design a Rate Limiter).*
+*Last updated: 2026-11-29 — Fan-out draft humanized; publish target 2026-11-30.*
