@@ -1,0 +1,79 @@
+{
+  "id": "system-design-search-at-scale-quiz",
+  "title": "Test Your Understanding: Search at Scale",
+  "description": "Inverted indexes, query paths, sharding, and failure modes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "multiple-choice",
+      "question": "An inverted index maps:",
+      "options": [
+        { "id": "a", "text": "Document ID → full document text", "correct": false },
+        { "id": "b", "text": "Term → list of document IDs where the term appears", "correct": true },
+        { "id": "c", "text": "User ID → session token", "correct": false },
+        { "id": "d", "text": "Primary key → foreign keys only", "correct": false }
+      ],
+      "explanation": "Search queries start from terms, fetch posting lists, merge doc IDs, then rank — the inverse of storing text by document row."
+    },
+    {
+      "id": "q2",
+      "type": "multiple-choice",
+      "question": "Why is async indexing preferred over updating the search cluster inside the OLTP write API?",
+      "options": [
+        { "id": "a", "text": "SQL cannot express deletes", "correct": false },
+        { "id": "b", "text": "Indexing spikes and failures should not block or slow critical writes", "correct": true },
+        { "id": "c", "text": "Inverted indexes forbid bulk APIs", "correct": false },
+        { "id": "d", "text": "Elasticsearch is always strongly consistent with Postgres", "correct": false }
+      ],
+      "explanation": "Search is a derived view with eventual lag; decouple with queues/CDC and bulk indexers."
+    },
+    {
+      "id": "q3",
+      "type": "multiple-choice",
+      "question": "A hot search term like a viral product name most often causes:",
+      "options": [
+        { "id": "a", "text": "Empty posting lists", "correct": false },
+        { "id": "b", "text": "Shard skew — one partition or node does disproportionate work", "correct": true },
+        { "id": "c", "text": "Automatic SQL index creation", "correct": false },
+        { "id": "d", "text": "Loss of BM25 scoring", "correct": false }
+      ],
+      "explanation": "Huge posting lists and intersect cost concentrate on one shard unless you mitigate with routing, caching, or index design."
+    },
+    {
+      "id": "q4",
+      "type": "multiple-choice",
+      "question": "Deep pagination with a very large OFFSET is expensive because:",
+      "options": [
+        { "id": "a", "text": "HTTP forbids it", "correct": false },
+        { "id": "b", "text": "The engine must sort and discard many top results to reach the offset", "correct": true },
+        { "id": "c", "text": "Posting lists are unsorted", "correct": false },
+        { "id": "d", "text": "BM25 only returns ten rows", "correct": false }
+      ],
+      "explanation": "Use search_after / cursor pagination for deep pages."
+    },
+    {
+      "id": "q5",
+      "type": "multiple-choice",
+      "question": "The OLTP database vs search index relationship should be:",
+      "options": [
+        { "id": "a", "text": "Search index is source of truth; OLTP is cache", "correct": false },
+        { "id": "b", "text": "OLTP is source of truth; search index is a rebuildable derived view", "correct": true },
+        { "id": "c", "text": "They must share one physical disk", "correct": false },
+        { "id": "d", "text": "Deletes in OLTP never propagate", "correct": false }
+      ],
+      "explanation": "Critical fields (inventory, price) may need confirm from OLTP or strict delete propagation in the pipeline."
+    },
+    {
+      "id": "q6",
+      "type": "multiple-choice",
+      "question": "For a Boolean AND query on two terms, the engine typically:",
+      "options": [
+        { "id": "a", "text": "Scans every row in the catalog table", "correct": false },
+        { "id": "b", "text": "Intersects the two posting lists to find doc IDs containing both terms", "correct": true },
+        { "id": "c", "text": "Deletes one posting list", "correct": false },
+        { "id": "d", "text": "Requires a global lock on the cluster", "correct": false }
+      ],
+      "explanation": "Merge posting lists (intersect/union) before scoring survivors."
+    }
+  ]
+}

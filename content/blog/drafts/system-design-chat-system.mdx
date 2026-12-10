@@ -1,5 +1,5 @@
 ---
-title: 'Design a Chat System'
+title: "Design a Chat System"
 slug: system-design-chat-system
 excerpt: >-
   Messages arrived out of order after a network blip, and two users saw different
@@ -18,7 +18,7 @@ featured: true
 course:
   id: system-design
   module: write-realtime
-  order: 3
+  order: 4
 draft: true
 ---
 
@@ -46,22 +46,6 @@ vocabulary for chat interviews and production DMs.
 - [CAP Theorem](/blog/system-design-cap-theorem-consistency-availability)
 - [Asynchronous Processing and Messaging](/blog/system-design-asynchronous-processing-and-messaging)
 - Helpful: [Notification System](/blog/system-design-notification-system), [Idempotency](/blog/system-design-idempotency-and-delivery-guarantees)
-
-## Table of Contents
-
-- [Requirements](#requirements)
-- [Back-of-the-Envelope Estimates](#back-of-the-envelope-estimates)
-- [High-Level Architecture](#high-level-architecture)
-- [Real-Time Transport: WebSocket vs Polling](#real-time-transport-websocket-vs-polling)
-- [Message Flow and Ordering](#message-flow-and-ordering)
-- [Storage Model](#storage-model)
-- [Presence and Typing](#presence-and-typing)
-- [Groups and Fan-Out](#groups-and-fan-out)
-- [Offline and Sync](#offline-and-sync)
-- [What Breaks When…](#what-breaks-when)
-- [Common Mistakes I Made](#common-mistakes-i-made)
-- [Key Takeaways](#key-takeaways)
-- [Test Your Understanding](#test-your-understanding)
 
 ---
 
@@ -298,4 +282,6 @@ Push retry storm affected chat latency. Fix: separate worker pools or services.
 
 ---
 
-**Next in series:** [Design a Rate Limiter](/blog/system-design-rate-limiter) *(coming soon)*
+**Prior in series:** [Design a Notification System](/blog/system-design-notification-system)
+
+**Next in series:** [Search at Scale](/blog/system-design-search-at-scale) (Module 11)

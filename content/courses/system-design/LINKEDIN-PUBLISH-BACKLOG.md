@@ -107,7 +107,7 @@ Follow `APPLIED-SYSTEM-DESIGN-PLAN.md` and `FAMOUS-SYSTEMS-CASE-STUDIES-PLAN.md`
 |-------|------|----------------|-----------|-----------------|
 | 1 | `system-design-payment-system` | ✅ | ☑ | ☑ |
 | 2 | `system-design-feed-fan-out-write-vs-read` | ✅ | ☑ | ☑ |
-| 3 | `system-design-notification-system` | ✅ | ☑ | ☐ |
+| 3 | `system-design-notification-system` | ✅ | ☑ | ☑ |
 | 4 | `system-design-chat-system` | ☐ | ☐ | ☐ |
 
 ### Module 11 — data-at-scale

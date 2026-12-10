@@ -1,0 +1,91 @@
+{
+  "id": "system-design-event-logs-and-stream-processing-quiz",
+  "title": "Test Your Understanding: Event Logs and Stream Processing",
+  "description": "CDC, partitions, consumer groups, and delivery semantics.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "multiple-choice",
+      "question": "Ordering in Kafka is guaranteed:",
+      "options": [
+        { "id": "a", "text": "Globally across all partitions in a topic", "correct": false },
+        { "id": "b", "text": "Only within a single partition", "correct": true },
+        { "id": "c", "text": "Only across consumer groups", "correct": false },
+        { "id": "d", "text": "Never, even within a partition", "correct": false }
+      ],
+      "explanation": "Partition key picks which ordered log a record appends to; cross-partition order is not defined."
+    },
+    {
+      "id": "q2",
+      "type": "multiple-choice",
+      "question": "Log-based CDC (e.g. reading the database WAL) is attractive because:",
+      "options": [
+        { "id": "a", "text": "It eliminates the need for a primary database", "correct": false },
+        { "id": "b", "text": "The application does not dual-write to DB and message bus", "correct": true },
+        { "id": "c", "text": "It guarantees exactly-once end to end with no sink work", "correct": false },
+        { "id": "d", "text": "It only works for delete operations", "correct": false }
+      ],
+      "explanation": "Changes are captured from the single OLTP write path; consumers still need idempotent sinks for at-least-once delivery."
+    },
+    {
+      "id": "q3",
+      "type": "multiple-choice",
+      "question": "Scaling consumers beyond the partition count in one group:",
+      "options": [
+        { "id": "a", "text": "Linearly increases throughput forever", "correct": false },
+        { "id": "b", "text": "Leaves extra consumers idle — max parallel consumers ≈ partitions", "correct": true },
+        { "id": "c", "text": "Duplicates every message to each consumer", "correct": false },
+        { "id": "d", "text": "Deletes the log", "correct": false }
+      ],
+      "explanation": "Each partition is consumed by at most one member of the group; add partitions to scale further."
+    },
+    {
+      "id": "q4",
+      "type": "multiple-choice",
+      "question": "At-least-once consumption with idempotent sink means:",
+      "options": [
+        { "id": "a", "text": "Messages are never redelivered", "correct": false },
+        { "id": "b", "text": "Duplicates may occur but collapse to one effect via stable keys", "correct": true },
+        { "id": "c", "text": "Offsets are never committed", "correct": false },
+        { "id": "d", "text": "The log cannot be replayed", "correct": false }
+      ],
+      "explanation": "Process then commit offset; retries duplicate events — sink dedupes on entity/version keys."
+    },
+    {
+      "id": "q5",
+      "type": "multiple-choice",
+      "question": "Committing the consumer offset before finishing side effects causes:",
+      "options": [
+        { "id": "a", "text": "At-most-once processing risk — crash may lose unprocessed messages", "correct": true },
+        { "id": "b", "text": "Strong global ordering", "correct": false },
+        { "id": "c", "text": "Automatic DLQ creation", "correct": false },
+        { "id": "d", "text": "CDC to stop emitting events", "correct": false }
+      ],
+      "explanation": "Early commit + crash skips work; late commit risks duplicate work — pick semantics deliberately."
+    },
+    {
+      "id": "q6",
+      "type": "multiple-choice",
+      "question": "Two consumer groups reading the same topic:",
+      "options": [
+        { "id": "a", "text": "Share one offset cursor and compete for messages", "correct": false },
+        { "id": "b", "text": "Each maintains its own offsets — both receive all messages", "correct": true },
+        { "id": "c", "text": "Is forbidden by design", "correct": false },
+        { "id": "d", "text": "Requires twice the partition count", "correct": false }
+      ],
+      "explanation": "Search indexer and warehouse loader are separate groups with independent progress."
+    },
+    {
+      "id": "q7",
+      "type": "multiple-choice",
+      "question": "A dead-letter topic (DLQ) is primarily for:",
+      "options": [
+        { "id": "a", "text": "Storing successfully processed events forever", "correct": false },
+        { "id": "b", "text": "Poison messages that fail after retries — so the partition keeps moving", "correct": true },
+        { "id": "c", "text": "Replacing the OLTP database", "correct": false },
+        { "id": "d", "text": "Eliminating the need for idempotency", "correct": false }
+      ],
+      "explanation": "Isolate bad records for inspection without blocking the whole consumer on infinite retry."
+    }
+  ]
+}

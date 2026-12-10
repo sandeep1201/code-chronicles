@@ -1,0 +1,267 @@
+---
+title: "Event Logs, CDC, and Stream Processing"
+slug: system-design-event-logs-and-stream-processing
+excerpt: >-
+  The nightly batch job finished six hours late, so dashboards showed yesterday's
+  numbers until lunch. Here's the append-only log model, change-data capture,
+  consumer groups, and why stream processing is a different failure mode than CRUD.
+publishedAt: '2026-12-08'
+tags:
+  - system-design
+  - kafka
+  - stream-processing
+  - cdc
+  - data-at-scale
+  - applied
+  - intermediate
+author: Sandeep Reddy Alalla
+featured: true
+course:
+  id: system-design
+  module: data-at-scale
+  order: 3
+draft: true
+---
+
+# Event Logs, CDC, and Stream Processing
+
+Finance opened a ticket: "revenue dashboard is wrong." The warehouse refresh had
+slipped — upstream ETL missed files, the batch job restarted twice, and **duplicates**
+in the aggregates table inflated totals. Meanwhile product wanted **near-real-time**
+fraud signals and inventory counts. One team kept bolting cron jobs onto Postgres
+exports; another talked about Kafka without agreeing what **source of truth** was.
+
+Batch ETL and stream processing solve overlapping problems with different failure
+modes. This post frames the **append-only event log**, **change-data capture (CDC)**,
+**partitions and consumer groups**, and how that composes with what you already know
+from [async messaging](/blog/system-design-asynchronous-processing-and-messaging) and
+[event sourcing mental models](/blog/system-design-event-sourcing-and-cqrs).
+
+**Intended audience**: engineers moving from nightly jobs to logs and streams who need
+the design interview story — ordering, replay, lag, and exactly-once semantics — without
+re-reading all of Kafka's docs.
+
+**Prerequisites**:
+- [Asynchronous Processing and Messaging](/blog/system-design-asynchronous-processing-and-messaging)
+- [Idempotency and Delivery Guarantees](/blog/system-design-idempotency-and-delivery-guarantees)
+- [Event Sourcing and CQRS](/blog/system-design-event-sourcing-and-cqrs) — append-only log intuition
+- Helpful: [Search at Scale](/blog/system-design-search-at-scale) (indexing from CDC), [Reliability](/blog/system-design-reliability-and-fault-tolerance)
+
+---
+
+## Why Tables Alone Are Not Enough
+
+OLTP tables answer "what is the balance **now**?" Event logs answer "what **happened**
+in order?" That distinction drives analytics, audit, and cross-service sync.
+
+| Pattern | Strength | Weakness |
+|---------|----------|----------|
+| **Nightly export** | Simple | Stale data; fragile files; hard replay |
+| **Dual-write** (DB + queue) | Low latency push | Two-phase commit pain; inconsistency |
+| **CDC from binlog/WAL** | Single write path; ordered changes | Ops complexity; schema evolution |
+| **Application event log** | Rich domain events | App must publish correctly |
+
+Production trend: **write to OLTP**, stream changes via **CDC** or domain events into
+a **durable log** (Kafka, Pulsar, Kinesis), fan out to search, warehouse, and monitors.
+
+---
+
+## Event Log Mental Model
+
+An append-only **partitioned log**:
+
+```text
+Partition 0: [e1][e2][e3]...
+Partition 1: [e4][e5]...
+```
+
+Properties interviewers expect you to name:
+
+- **Order preserved per partition** — not globally across partitions
+- **Retention** — time or size bounded; replay within window
+- **Consumer offsets** — each consumer group tracks progress independently
+- **Replay** — reset offset → reprocess history (dangerous without idempotent sinks)
+
+This is the same spine as [async processing](/blog/system-design-asynchronous-processing-and-messaging);
+Kafka popularized it at scale.
+
+<Mermaid chart={`flowchart LR
+  OLTP[(OLTP DB)] --> CDC[CDC connector]
+  CDC --> Log[(Event log)]
+  Log --> C1[Search indexer]
+  Log --> C2[Warehouse loader]
+  Log --> C3[Fraud scorer]
+`} />
+
+---
+
+## Change-Data Capture (CDC)
+
+**CDC** reads the database **write-ahead log** (or equivalent) and emits row-level
+changes: insert, update, delete — without the application double-writing.
+
+| Approach | Notes |
+|----------|--------|
+| **Log-based CDC** | Debezium, native replication slots — ordered, low app impact |
+| **Trigger-based** | Per-row triggers — operational burden |
+| **Timestamp polling** | `WHERE updated_at > ?` — misses deletes, load on DB |
+
+CDC events are **physical** (column diffs). Domain events are **semantic**
+(`OrderShipped`). You often map CDC → domain in a stream job for downstream clarity.
+
+**Schema changes:** additive columns are easier than renames — consumers must
+tolerate unknown fields; use contracts or schema registry in mature setups.
+
+---
+
+## Partitions and Keys
+
+Choose partition key so related events **co-locate**:
+
+- `order_id` — all events for one order on one partition → order per partition
+- `user_id` — user activity ordering
+
+Bad key: constant → one hot partition. Bad key: random UUID per event → no locality
+when you need it.
+
+**Throughput:** more partitions → higher parallel write/read ceiling, but more
+consumer instances needed to keep up and more ordering boundaries to explain.
+
+---
+
+## Consumer Groups
+
+A **consumer group** is one logical application (search indexer, fraud, etc.):
+
+- Each partition assigned to **at most one** consumer in the group
+- Scale consumers up to partition count — beyond that, instances idle
+- Rebalance on deploy — causes lag spikes; use cooperative rebalance and idempotent handlers
+
+**Multiple groups** read the same topic independently — warehouse and search both
+consume `orders` without competing for offsets.
+
+Processing guarantees (name these honestly):
+
+| Guarantee | Meaning | Typical implementation |
+|-----------|---------|------------------------|
+| **At-most-once** | May lose messages | Commit offset before process |
+| **At-least-once** | May duplicate | Process then commit; idempotent sink |
+| **Effectively once** | Duplicates possible but collapsed | Idempotent keys, transactional outbox, or stream-stream join state |
+
+Link to [idempotency](/blog/system-design-idempotency-and-delivery-guarantees) — stream
+consumers almost always land on **at-least-once + idempotent writes**.
+
+---
+
+## Stream Processing vs Batch
+
+**Micro-batch** (spark streaming, short windows) — simpler ops, higher latency floor.
+
+**Record-at-a-time** (Flink, Kafka Streams) — lower latency, stateful operators, complex recovery.
+
+Common operations:
+
+- **Map** — transform event
+- **Filter** — drop noise
+- **Aggregate window** — counts per 5-minute window (event time vs processing time matters for late data)
+- **Join streams** — enrichment (payment + shipment)
+
+**Event time vs processing time:** mobile clients buffer → events arrive late. Watermarks
+and allowed lateness decide when windows close — interviewers ask about this once you
+mention aggregations.
+
+---
+
+## Back-of-the-Envelope
+
+Assume **50k events/sec** ingress, **1 KB** average payload:
+
+```text
+50k × 1 KB ≈ 50 MB/s raw ingress
+Retention 7 days ≈ tens of TB — tiered storage or compaction policies required
+```
+
+**Consumers:** if each event triggers one index update and search sink handles **5k/s**
+per instance, you need ~10 parallel indexers — or batch bulks in the consumer.
+
+Lag alert when **consumer offset** trails log end by more than S seconds or M messages.
+
+---
+
+## Reliability Patterns
+
+- **Dead-letter topic (DLQ)** — poison messages after N failures; don't block partition forever
+- **Idempotent sink keys** — `(entity_id, event_version)` unique in warehouse/search
+- **Outbox pattern** — transactional write in OLTP + outbox row → separate publisher reads outbox → log (ties to payment/event posts)
+- **Replay runbook** — reset offsets only with sink cleanup plan
+
+<Mermaid chart={`flowchart LR
+  Consumer --> Process[Process event]
+  Process -->|ok| Commit[Commit offset]
+  Process -->|fail retry| Retry[Backoff retry]
+  Retry -->|max| DLQ[Dead letter topic]
+`} />
+
+---
+
+## What Breaks When…
+
+### Dual-write DB and Kafka without outbox
+
+Crash between commits → drift forever. Fix: outbox or CDC single path.
+
+### Unbounded replay on same sink
+
+Duplicate rows in warehouse. Fix: idempotent merge keys or compacted topics.
+
+### More consumers than partitions
+
+Pay for idle pods; false sense of scale. Fix: increase partitions (plan ahead — splitting is painful).
+
+### Ignoring delete events in CDC
+
+Search/warehouse show deleted users as active. Fix: handle `DELETE` in pipeline.
+
+### Global ordering across partitions
+
+Design assumes total order — does not exist. Fix: partition key per entity.
+
+---
+
+## Common Mistakes I Made
+
+### Treating Kafka as a database
+
+Infinite retention without compaction → cost explosion. Fix: retention policy + sink is truth for analytics.
+
+### One mega-topic for all events
+
+No isolation; noisy neighbor consumers. Fix: domain topics with contracts.
+
+### Committing offset before side effects complete
+
+At-most-once data loss on crash. Fix: commit after durable sink write (or transactional consume-process-produce).
+
+---
+
+## Key Takeaways
+
+1. **Event logs are append-only, partitioned, replayable** — different contract than mutable tables.
+2. **CDC streams OLTP changes** without application double-writes; schema evolution is part of the design.
+3. **Partition key controls ordering and load spread** — hot keys dominate lag.
+4. **Consumer groups scale with partitions** — idempotent sinks for at-least-once reality.
+5. **Stream vs batch is latency vs complexity** — windows need event-time discussion.
+6. **DLQ + lag alerts + replay runbooks** — stream systems fail in processing, not just publish.
+7. **Downstream search and dashboards are consumers** — tie to [search indexing](/blog/system-design-search-at-scale) and observability.
+
+---
+
+## Test Your Understanding
+
+<Quiz quizId="system-design-event-logs-and-stream-processing" />
+
+---
+
+**Prior in series:** [Search at Scale](/blog/system-design-search-at-scale)
+
+Happy coding!
