@@ -87,8 +87,9 @@ Breakdown by channel (example):
 | Email | 50% | ~290k |
 | In-app | 10% | ~58k |
 
-You won't call Apple/Google SMTP **synchronously** from the order API. Everything
-after "something happened" is **async queues** and **worker pools** per channel.
+You won't call **Apple Push Notification service** (APNs) on iOS or **Firebase Cloud
+Messaging** (FCM) on Android **synchronously** from the order API. Everything after
+"something happened" is **async queues** and **worker pools** per channel.
 
 Storage: log each `(user_id, event_id, channel, status)` for dedup and support —
 billions of rows → time-partitioned table or cold archive.
@@ -103,7 +104,7 @@ billions of rows → time-partitioned table or cold archive.
   Q --> W1[Push workers]
   Q --> W2[Email workers]
   Q --> W3[In-app workers]
-  W1 --> APNS[APNS FCM]
+  W1 --> PushGW[iOS APNs / Android FCM]
   W2 --> ESP[Email provider]
   W3 --> Store[(In-app store)]
   W1 --> Log[(Delivery log)]
@@ -136,7 +137,7 @@ Product services publish **domain events** (`OrderShipped`) — not "send email 
   participant N as Notification service
   participant Q as Queue
   participant P as Push worker
-  participant F as FCM
+  participant F as FCM Android push
   O->>N: OrderShipped event
   N->>N: prefs plus template
   N->>Q: enqueue push job
