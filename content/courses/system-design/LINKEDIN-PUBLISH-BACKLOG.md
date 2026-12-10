@@ -106,13 +106,17 @@ Follow `APPLIED-SYSTEM-DESIGN-PLAN.md` and `FAMOUS-SYSTEMS-CASE-STUDIES-PLAN.md`
 | Order | Slug | LinkedIn draft | Published | LinkedIn posted |
 |-------|------|----------------|-----------|-----------------|
 | 1 | `system-design-payment-system` | ✅ | ☑ | ☑ |
-| 2 | `system-design-feed-fan-out-write-vs-read` | ✅ | ☑ | ☐ |
+| 2 | `system-design-feed-fan-out-write-vs-read` | ✅ | ☑ | ☑ |
+| 3 | `system-design-notification-system` | ✅ | ☑ | ☐ |
+| 4 | `system-design-chat-system` | ☐ | ☐ | ☐ |
 
 ### Module 11 — data-at-scale
 
 | Order | Slug | LinkedIn draft | Published | LinkedIn posted |
 |-------|------|----------------|-----------|-----------------|
 | 1 | `system-design-rate-limiter` | ✅ | ☑ | ☑ |
+| 2 | `system-design-search-at-scale` | ☐ | ☐ | ☐ |
+| 3 | `system-design-event-logs-and-stream-processing` | ☐ | ☐ | ☐ |
 
 ---
 
@@ -124,12 +128,12 @@ Follow `APPLIED-SYSTEM-DESIGN-PLAN.md` and `FAMOUS-SYSTEMS-CASE-STUDIES-PLAN.md`
 | Module 7 (6 posts) | Published on site + LinkedIn ✅ |
 | Module 8 (3 posts) | Published on site + LinkedIn ✅ |
 | Module 9 (2 posts) | Published on site + LinkedIn ✅ |
-| Module 10 | Payment + fan-out published; chat/notification drafts |
-| Module 11 | Rate limiter published; search/stream TBD |
+| Module 10 | Payment + fan-out live; notification + chat drafts ready |
+| Module 11 | Rate limiter live; search + stream drafts ready |
 | Part 3 famous systems | Planned only |
 
-**Current focus:** LinkedIn for fan-out; next Module 10 notification system.
+**Current focus:** Publish Module 10 notification → chat; then Module 11 search → stream (drafts + quizzes in repo).
 
 ---
 
-*Last updated: 2026-11-30 — Module 10 #2 published (Fan-Out on Write vs Read).*
+*Last updated: 2026-12-09 — Search + stream drafts; notification/chat humanized.*

@@ -1,11 +1,11 @@
 ---
-title: 'Design a Notification System'
+title: Design a Notification System
 slug: system-design-notification-system
 excerpt: >-
   A retry storm after a deploy sent three million duplicate push notifications.
   Here's channels, templates, delivery guarantees, and how to fan out without
   waking users at 3 a.m. with the same alert twice.
-publishedAt: '2026-09-04'
+publishedAt: '2026-12-09'
 tags:
   - system-design
   - notifications
@@ -18,8 +18,8 @@ featured: true
 course:
   id: system-design
   module: write-realtime
-  order: 2
-draft: true
+  order: 3
+draft: false
 ---
 
 # Design a Notification System
@@ -44,21 +44,6 @@ transactional email/push who need the architecture beyond "call SendGrid."
 - [Idempotency and Delivery Guarantees](/blog/system-design-idempotency-and-delivery-guarantees)
 - [Reliability and Fault Tolerance](/blog/system-design-reliability-and-fault-tolerance)
 - Helpful: [Fan-Out on Write vs Fan-Out on Read](/blog/system-design-feed-fan-out-write-vs-read)
-
-## Table of Contents
-
-- [Requirements](#requirements)
-- [Back-of-the-Envelope Estimates](#back-of-the-envelope-estimates)
-- [High-Level Architecture](#high-level-architecture)
-- [Notification Flow: Event to Device](#notification-flow-event-to-device)
-- [Channels and Providers](#channels-and-providers)
-- [User Preferences and Quiet Hours](#user-preferences-and-quiet-hours)
-- [Idempotency and Dedup](#idempotency-and-dedup)
-- [Retries, Backoff, and Provider Limits](#retries-backoff-and-provider-limits)
-- [What Breaks When…](#what-breaks-when)
-- [Common Mistakes I Made](#common-mistakes-i-made)
-- [Key Takeaways](#key-takeaways)
-- [Test Your Understanding](#test-your-understanding)
 
 ---
 
@@ -143,7 +128,7 @@ Product services publish **domain events** (`OrderShipped`) — not "send email 
 3. Load user prefs: push **on**, email **on**, quiet hours?
 4. Create **notification_id** / use **event_id** for dedup
 5. Enqueue jobs: `{ userId, channel, renderedBody, idempotencyKey }`
-6. **Push worker** calls FCM/APNS; records result
+6. **Push worker** calls FCM/APNs; records result
 7. Provider webhook → update status; suppress invalid tokens
 
 <Mermaid chart={`sequenceDiagram
@@ -167,8 +152,8 @@ Product services publish **domain events** (`OrderShipped`) — not "send email 
 
 | Channel | Provider examples | Constraints |
 |---------|-------------------|-------------|
-| **Push (iOS)** | APNS | Token per device; invalid token → drop |
-| **Push (Android)** | FCM | Similar; topic for broadcast |
+| **Push (iOS)** | **Apple Push Notification service** (APNs) | Token per device; invalid token → drop |
+| **Push (Android)** | **Firebase Cloud Messaging** (FCM) | Similar; topic for broadcast |
 | **Email** | SendGrid, SES | Rate limits; spam reputation |
 | **SMS** | Twilio | Cost; regulatory |
 | **In-app** | Your DB + websocket | Long poll or [chat-style](/blog/system-design-chat-system) real-time |
@@ -286,4 +271,6 @@ Upstream retried with new UUID → duplicate notifications. Fix: business event 
 
 ---
 
-**Next in series:** [Design a Chat System](/blog/system-design-chat-system) *(coming soon)*
+**Prior in series:** [Fan-Out on Write vs Fan-Out on Read](/blog/system-design-feed-fan-out-write-vs-read)
+
+**Next in series:** [Design a Chat System](/blog/system-design-chat-system)

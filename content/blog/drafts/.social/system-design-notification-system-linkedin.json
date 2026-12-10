@@ -1,0 +1,3 @@
+{
+  "text": "After a deploy, the same push landed three times. Our retry queue only grew — resending duplicates until the provider throttled us.\n\nNotifications are not a side feature: multi-channel delivery, templates, idempotency keys, priority queues, and provider rate limits at fan-out scale.\n\nNew case study: domain events in, async workers per channel, dedup before send, and how retry storms start.\n\nhttps://blog.sandeepallala.com/blog/system-design-notification-system\n\n#systemdesign #softwarearchitecture #interviews #backend"
+}
