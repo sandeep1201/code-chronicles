@@ -108,7 +108,7 @@ Follow `APPLIED-SYSTEM-DESIGN-PLAN.md` and `FAMOUS-SYSTEMS-CASE-STUDIES-PLAN.md`
 | 1 | `system-design-payment-system` | ✅ | ☑ | ☑ |
 | 2 | `system-design-feed-fan-out-write-vs-read` | ✅ | ☑ | ☑ |
 | 3 | `system-design-notification-system` | ✅ | ☑ | ☑ |
-| 4 | `system-design-chat-system` | ☐ | ☐ | ☐ |
+| 4 | `system-design-chat-system` | ✅ | ☑ | ☐ |
 
 ### Module 11 — data-at-scale
 
@@ -132,8 +132,8 @@ Follow `APPLIED-SYSTEM-DESIGN-PLAN.md` and `FAMOUS-SYSTEMS-CASE-STUDIES-PLAN.md`
 | Module 11 | Rate limiter live; search + stream drafts ready |
 | Part 3 famous systems | Planned only |
 
-**Current focus:** Publish Module 10 notification → chat; then Module 11 search → stream (drafts + quizzes in repo).
+**Current focus:** Publish chat system (pre-publish done); then search → stream.
 
 ---
 
-*Last updated: 2026-12-09 — Search + stream drafts; notification/chat humanized.*
+*Last updated: 2026-12-14 — Chat pre-publish (humanize + LinkedIn draft).*

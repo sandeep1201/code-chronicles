@@ -1,0 +1,3 @@
+{
+  "text": "Real-time chat is less about drawing WebSocket on a diagram and more about the contracts you pick: what \"in order\" means inside one conversation, how a client catches up after reconnect, and what you tell the sender when the network drops mid-send.\n\nThe article follows the same case-study shape as the rest of the series — requirements, napkin math, gateway and storage layout, sequence flows, and the failure modes that only show up with flaky mobile clients. Small groups are mostly sequencing and dedup; large groups look more like notification fan-out toward gateways and push when someone is offline.\n\nhttps://blog.sandeepallala.com/blog/system-design-chat-system\n\n#systemdesign #softwarearchitecture #interviews #backend"
+}

@@ -1,11 +1,11 @@
 ---
-title: "Design a Chat System"
+title: Design a Chat System
 slug: system-design-chat-system
 excerpt: >-
-  Messages arrived out of order after a network blip, and two users saw different
-  chat history. Here's WebSockets vs polling, presence, ordering, and storage for
-  a WhatsApp-scale conversation model.
-publishedAt: '2026-09-11'
+  Messages arrived out of order after a network blip, and two users saw
+  different chat history. Here's WebSockets vs polling, presence, ordering, and
+  storage for a WhatsApp-scale conversation model.
+publishedAt: '2026-12-14'
 tags:
   - system-design
   - chat
@@ -19,7 +19,7 @@ course:
   id: system-design
   module: write-realtime
   order: 4
-draft: true
+draft: false
 ---
 
 # Design a Chat System
@@ -35,8 +35,8 @@ Chat is deceptively hard: **real-time delivery**, **per-conversation ordering**,
 constraints where you often choose **availability + eventual consistency** for
 message delivery while keeping **strong per-channel ordering**.
 
-This post designs a WhatsApp/Slack-shaped system: conversations, message flow,
-WebSockets, storage, and what breaks when the network does.
+Below is the layout I sketch in design reviews: conversations, message flow,
+**WebSocket** gateways, storage, and what breaks when the network blips.
 
 **Intended audience**: developers past REST CRUD who need the real-time and ordering
 vocabulary for chat interviews and production DMs.
@@ -65,13 +65,13 @@ vocabulary for chat interviews and production DMs.
 
 | Category | Target |
 |----------|--------|
-| **Users** | 50M DAU |
+| **Users** | 50M daily active users (DAU) |
 | **Messages** | 1B/day |
 | **Latency** | Deliver to online recipient **< 500 ms** p99 |
 | **Ordering** | Per-conversation total order (or causal) |
 | **Durability** | Messages never lost once acked to sender |
 
-**Out of scope v1:** full-text search index, voice/video (separate SFU design).
+**Out of scope v1:** full-text search index, voice/video (separate selective forwarding unit (SFU) design).
 
 ---
 
@@ -82,7 +82,7 @@ vocabulary for chat interviews and production DMs.
 Peak ×3 ≈ 36,000 msg/sec
 ```
 
-**Concurrent connections:** 50M DAU × 20% online concurrently ≈ **10M WebSockets**
+**Concurrent connections:** 50M DAU × 20% online concurrently ≈ **10M WebSocket** connections
 — requires **connection servers** sharded by user id, not one Node process.
 
 **Storage:** 1B × 200 bytes text avg ≈ **200 GB/day** raw — partition by `conversation_id`
@@ -118,9 +118,9 @@ Components:
 |----------|------|------|
 | **Long polling** | Simple; REST-only infra | Latency; connection overhead |
 | **WebSocket** | Bi-directional; low latency | Stateful servers; sticky routing |
-| **SSE** | Server→client push only | No client→server on same channel |
+| **Server-Sent Events (SSE)** | Server→client push only | No client→server on same channel |
 
-Production chat defaults to **WebSocket** (or MQTT on mobile) with **REST** for
+Production chat defaults to **WebSocket** (or **MQTT** on some mobile stacks) with **REST** for
 history fetch and send fallback.
 
 **Connection routing:** `user_id → gateway instance` via consistent hash or dedicated
@@ -224,7 +224,7 @@ Paginate until caught up. **Gap detection:** if server_seq jumps, client request
 as separate states (optional product complexity).
 
 Under partition, prefer **accept message + eventual deliver** over blocking sender
-([AP](/blog/system-design-cap-theorem-consistency-availability) availability bias for chat).
+— the usual **availability partition tolerant (AP)** bias for chat in [CAP](/blog/system-design-cap-theorem-consistency-availability) terms.
 
 ---
 
@@ -284,4 +284,4 @@ Push retry storm affected chat latency. Fix: separate worker pools or services.
 
 **Prior in series:** [Design a Notification System](/blog/system-design-notification-system)
 
-**Next in series:** [Search at Scale](/blog/system-design-search-at-scale) (Module 11)
+**Next in series:** [Search at Scale](/blog/system-design-search-at-scale)
