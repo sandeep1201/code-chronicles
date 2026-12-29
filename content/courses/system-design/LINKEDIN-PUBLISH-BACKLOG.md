@@ -108,14 +108,14 @@ Follow `APPLIED-SYSTEM-DESIGN-PLAN.md` and `FAMOUS-SYSTEMS-CASE-STUDIES-PLAN.md`
 | 1 | `system-design-payment-system` | ✅ | ☑ | ☑ |
 | 2 | `system-design-feed-fan-out-write-vs-read` | ✅ | ☑ | ☑ |
 | 3 | `system-design-notification-system` | ✅ | ☑ | ☑ |
-| 4 | `system-design-chat-system` | ✅ | ☑ | ☐ |
+| 4 | `system-design-chat-system` | ✅ | ☑ | ☑ |
 
 ### Module 11 — data-at-scale
 
 | Order | Slug | LinkedIn draft | Published | LinkedIn posted |
 |-------|------|----------------|-----------|-----------------|
 | 1 | `system-design-rate-limiter` | ✅ | ☑ | ☑ |
-| 2 | `system-design-search-at-scale` | ☐ | ☐ | ☐ |
+| 2 | `system-design-search-at-scale` | ✅ | ☑ | ☐ |
 | 3 | `system-design-event-logs-and-stream-processing` | ☐ | ☐ | ☐ |
 
 ---
@@ -128,12 +128,12 @@ Follow `APPLIED-SYSTEM-DESIGN-PLAN.md` and `FAMOUS-SYSTEMS-CASE-STUDIES-PLAN.md`
 | Module 7 (6 posts) | Published on site + LinkedIn ✅ |
 | Module 8 (3 posts) | Published on site + LinkedIn ✅ |
 | Module 9 (2 posts) | Published on site + LinkedIn ✅ |
-| Module 10 | Payment + fan-out live; notification + chat drafts ready |
-| Module 11 | Rate limiter live; search + stream drafts ready |
+| Module 10 | Payment through chat published + LinkedIn |
+| Module 11 | Rate limiter + search live; stream draft ready |
 | Part 3 famous systems | Planned only |
 
-**Current focus:** Publish chat system (pre-publish done); then search → stream.
+**Current focus:** LinkedIn for search at scale; then publish stream processing.
 
 ---
 
-*Last updated: 2026-12-14 — Chat pre-publish (humanize + LinkedIn draft).*
+*Last updated: 2026-12-28 — Search at scale published on site.*

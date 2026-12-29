@@ -1,0 +1,512 @@
+---
+title: 'Search at Scale: Indexes and Inverted Indexes'
+slug: system-design-search-at-scale
+excerpt: >-
+  Product search used LIKE on the title column and died at ten million rows.
+  Here's inverted indexes, posting lists, query → merge → rank, and how to shard
+  search like Elasticsearch without treating it as a black box.
+publishedAt: '2026-12-28'
+tags:
+  - system-design
+  - search
+  - indexing
+  - elasticsearch
+  - data-at-scale
+  - applied
+  - intermediate
+author: Sandeep Reddy Alalla
+featured: true
+course:
+  id: system-design
+  module: data-at-scale
+  order: 2
+draft: false
+---
+
+# Search at Scale: Indexes and Inverted Indexes
+
+Our marketplace search was `WHERE title ILIKE '%camera%'`. It worked on staging
+with fifty thousand listings. At ten million rows, queries took **fifteen seconds**,
+Postgres CPU pegged, and we started talking about "just add read replicas" —
+which would have multiplied the same full-table scan cost across every replica.
+
+The fix was not a bigger database. **Full-text search** is a different access pattern than
+primary-key CRUD. Users type a few tokens; the system has to find matching documents, score them,
+and return a page before they bounce. That is **inverted index** work, the same core idea behind
+Elasticsearch, OpenSearch, and Solr, managed or self-hosted.
+
+In design reviews I usually draw four things: how the index is shaped, what happens on a read,
+how ranking works at a high level, and what blows up when you pretend search is just more SQL.
+
+**Intended audience**: backend engineers who know [databases at scale](/blog/system-design-databases-sql-vs-nosql-replication-sharding)
+and want to get past "use Elasticsearch" without hand-waving. We start from first principles and
+work up to pipelines, queries, and sharding.
+
+**Prerequisites**:
+- [Databases at Scale](/blog/system-design-databases-sql-vs-nosql-replication-sharding) — indexes, partitioning
+- [Asynchronous Processing and Messaging](/blog/system-design-asynchronous-processing-and-messaging) — indexing pipelines
+- [Consistent Hashing](/blog/system-design-consistent-hashing) — sharding search clusters
+- Helpful: [Caching Strategies](/blog/system-design-caching-strategies-and-pitfalls), [Design a Chat System](/blog/system-design-chat-system), [Rate Limiter](/blog/system-design-rate-limiter)
+
+You do not need Elasticsearch on your resume. If you can picture a product row in a database
+and someone typing a few words into a search box, the rest follows from there.
+
+---
+
+## Requirements
+
+### Functional
+
+| Must have | Nice to have (v2) |
+|-----------|-------------------|
+| Full-text search across title, description, tags | Synonyms / fuzzy typo tolerance |
+| Filters (category, price range, in-stock) | Personalized ranking |
+| Sort by relevance (default) and sort by price/date | Sponsored placement boosts |
+| Paginated results (page size ~20–50) | Search analytics funnel |
+| Autocomplete / typeahead | Did-you-mean |
+
+### Non-functional
+
+| Category | Target |
+|----------|--------|
+| **Catalog** | 10M active listings |
+| **Queries** | 20M searches/day |
+| **Latency** | **under 200 ms** p99 for search API |
+| **Index freshness** | **under 30 s** lag from OLTP update (product search) |
+| **Availability** | Degraded search OK briefly; OLTP checkout must stay up |
+
+**Out of scope v1:** ML learning-to-rank, image search, cross-language translation.
+
+---
+
+## Back-of-the-Envelope Estimates
+
+```text
+20M searches / 86,400 ≈ 230 searches/sec average
+Peak ×5 ≈ 1,150 searches/sec
+```
+
+**Index size (rough):** 10M docs × ~2 KB analyzed text/metadata ≈ **20 GB** inverted index
+(before replicas; posting lists dominate).
+
+**Write load:** if 5% of listings change per day, that is **500k index updates/day**, roughly
+**6 updates/sec** on average, with spikes when merchants bulk-import catalogs. Keep that work off
+the checkout path with [async workers](/blog/system-design-asynchronous-processing-and-messaging).
+
+**Query fan-out:** with five primary shards (and replicas for read scale), a typical query hits
+all five primaries at once. That scatter-gather pattern is normal. The painful part is skew: a
+term like `iphone` can pile work onto one shard unless you plan for it.
+
+---
+
+## Search in Plain Terms
+
+A **document** is one thing you might return in results: a listing, an article, a support
+ticket, a user profile. The user types a **query** (usually a few words) and expects a ranked
+page of matches in under a second.
+
+Your database already stores that information **forward**: one row per listing, with id, title,
+description, price, and so on.
+
+```text
+doc-1 | Sony mirrorless camera kit     | electronics | 899
+doc-2 | Canon wireless flash            | electronics | 120
+doc-3 | Camping tent waterproof         | outdoors    | 210
+```
+
+**Full-text search** asks the opposite question: which document ids contain these **terms**?
+A B-tree index is built for lookups like "given this id, fetch this row" or "given this
+`user_id`, list rows by date." Jumping from words to ids is not what it is for.
+
+So search engines (Elasticsearch, OpenSearch, Solr, Vespa, and others) keep a second structure:
+an **inverted index**. Think of it as a lookup table from each **term** to the **list of document
+ids** where that term appears, plus whatever the engine needs for ranking. Your OLTP database
+stays the **source of truth**. The inverted index is a **derived** copy you optimize for search
+and can rebuild from snapshots and changelogs if the cluster dies.
+
+---
+
+## Why `LIKE` and Ordinary Indexes Break
+
+Relational B-tree indexes help `WHERE id = ?` or `WHERE user_id = ? AND created_at > ?`.
+They do not help arbitrary substring search across many text fields.
+
+| Approach | 10M documents | Why it fails |
+|----------|---------------|--------------|
+| `LIKE '%term%'` | Full scan | No selective index |
+| Trigram index | Better for prefix/substring | Heavy storage; ranking is separate |
+| **Inverted index** | Log postings list lookup | Built for search workloads |
+
+`ILIKE '%camera%'` must **read every row** (or every row in a huge partition) and test the
+string. At ten million listings that is tens of gigabytes of I/O per query, no matter how many
+[read replicas](/blog/system-design-databases-sql-vs-nosql-replication-sharding) you add.
+
+---
+
+## Forward Index vs Inverted Index (Toy Example)
+
+Imagine three listings after **tokenization** (lowercase, split on spaces, drop punctuation):
+
+| doc id | title tokens |
+|--------|----------------|
+| doc-1 | `sony`, `mirrorless`, `camera`, `kit` |
+| doc-2 | `canon`, `wireless`, `flash` |
+| doc-3 | `camping`, `tent`, `waterproof` |
+
+**Forward** storage is document → terms. That is what you already have in each row.
+
+**Inverted** storage flips the direction: term → every document that contains it.
+
+```text
+camera     → [doc-1]
+wireless   → [doc-2]
+mirrorless → [doc-1]
+kit        → [doc-1]
+...
+```
+
+User searches **`wireless camera`** (both terms required — AND):
+
+1. Look up `wireless` → `[doc-2]`
+2. Look up `camera` → `[doc-1]`
+3. **Intersect** → empty set (no listing has both terms in this toy catalog)
+
+User searches **`camera kit`**:
+
+1. `camera` → `[doc-1]`, `kit` → `[doc-1]`
+2. Intersect → `[doc-1]` — one candidate; return it (ranking is trivial with one hit)
+
+At scale, each term’s list is a **posting list** (sorted doc ids, often with positions and
+field names). The engine never scans all documents; it only touches lists for query terms,
+then merges them.
+
+```text
+"camera" → [doc42, doc109, doc9001, ...]   # millions of ids — still a bounded lookup + merge
+"lens"   → [doc42, doc555, ...]
+```
+
+For a query like `camera lens`, the engine fetches the posting list for each term, **intersects**
+them for an AND query (or **unions** for OR), then **ranks** whatever ids are left. No full table
+scan.
+
+Elasticsearch and OpenSearch both sit on **Apache Lucene**: segments on disk, caches for hot terms.
+You run the cluster and own mappings and pipelines. You are not reimplementing posting lists unless
+you are literally building a search product company.
+
+---
+
+## Tokenization and Analyzers
+
+A user types `Wireless Cameras!!!` The index does not store that exact string as a single key.
+Instead an **analyzer** runs when you index the document, and usually the same analyzer runs on
+the query string at search time:
+
+1. **Character filter** normalizes unicode and strips HTML when you ingest messy CMS HTML.
+2. **Tokenizer** splits the string into **tokens**, usually words.
+3. **Token filters** lowercase terms, drop **stop words** like `the` and `a`, and optionally
+   **stem** (`cameras` → `camera`).
+
+The analyzer at index time and the analyzer at query time must match. I have shipped bugs where
+we stemmed on index (`cameras` → `camera`) but searched the raw word on the query side. Users
+got zero hits and we had no idea why until someone diffed the analyzer configs.
+
+| Field type (Elasticsearch) | Typical use |
+|----------------------------|-------------|
+| `text` | Full-text search; analyzed |
+| `keyword` | Exact match — SKU, category slug, filter facets |
+| `date` / `long` / `float` | Range filters, sorting |
+
+**Faceted filters** (category, price range, in-stock) hit structured fields, often `keyword` or
+numeric types. That is a different path than "find the word camera in the description." A single
+search request still does both: **filter** down to allowed docs, then **score** the survivors for
+relevance.
+
+---
+
+## End-to-End Search Architecture
+
+<Mermaid chart={`flowchart LR
+  App[App / API] --> SearchAPI[Search service]
+  SearchAPI --> IndexCluster[(Search index cluster)]
+  Writers[Indexing pipeline] --> IndexCluster
+  OLTP[(OLTP DB)] --> Writers
+`} />
+
+**Write path (indexing):** someone creates or edits a listing in OLTP. After commit, you emit a
+change (outbox row, CDC event, or domain event). A worker turns that into a JSON search document,
+runs analyzers, and sends updates to the cluster, usually in `_bulk` batches so you are not opening
+one HTTP request per field change.
+
+**Read path:** the client calls your search API. You parse and analyze the query string, fan out to
+shards, fetch posting lists, merge candidate document ids, score and filter, then return a page of
+results with titles and snippets. Anything not stored in the index can be hydrated from OLTP or
+cache on the way out.
+
+The search index is **eventually consistent** with OLTP. A few seconds of lag is often fine for
+product search. It is not fine for auth, inventory holds, or "can I charge this card."
+
+Pieces I label on architecture diagrams:
+
+| Piece | Job |
+|-------|-----|
+| **OLTP** | Authoritative rows, transactions, inventory |
+| **Change stream** | Outbox table, Debezium, or domain events after commit |
+| **Indexer workers** | Map row → JSON document; call bulk API; retries |
+| **Search cluster** | Lucene segments, shards, replicas |
+| **Search API** | Auth, rate limits, query parsing, merge shard results |
+
+---
+
+## Indexing Pipeline (What Teams Actually Build)
+
+Almost nobody writes a custom inverted index from scratch. What most teams **do** own is the
+**indexing pipeline**: the path from OLTP changes to documents sitting in Elasticsearch or
+OpenSearch.
+
+### Step by step
+
+1. **Extract.** Read title, description, tags, and category from the source row, or from a
+   change data capture (CDC) event if you stream changes off the database.
+2. **Transform.** Build a **search document** as JSON: normalize fields, set `_id` to your stable
+   `listing_id`, denormalize category labels so filters do not need a join at query time.
+3. **Analyze.** The cluster applies your mapping and analyzer when the document lands (index time).
+4. **Index.** Send batches to `_bulk` so one HTTP request can carry thousands of documents; the
+   cluster updates posting lists on disk.
+
+```text
+INSERT listing → outbox event → worker → { "id": "L-9", "title": "...", "category": "electronics" }
+                                    → POST /_bulk (index lines)
+```
+
+Put the path on [async queues](/blog/system-design-asynchronous-processing-and-messaging) so a
+merchant importing a million-row JSON catalog does not block checkout. Updating search inside
+`POST /listings` sounds simple until it doubles write latency and lets a yellow Elasticsearch
+cluster take down listing creation.
+
+### Bulk indexing JSON (backfill or batch)
+
+Each document in a bulk body takes two JSON lines: an **action** line (which index, which `_id`),
+then a **source** line with the document body:
+
+```http
+POST /listings/_bulk
+Content-Type: application/x-ndjson
+
+{"index":{"_index":"listings","_id":"L-9"}}
+{"title":"Sony mirrorless camera kit","category":"electronics","price":899}
+{"index":{"_index":"listings","_id":"L-10"}}
+{"title":"Canon wireless flash","category":"electronics","price":120}
+```
+
+At huge volume I care about four knobs: a stable `_id` (listing id) so retries are idempotent;
+bulk bodies around 5–15 MB until the cluster complains; enough parallel workers to saturate ingest
+without drowning in `429` responses; and a relaxed `refresh_interval` during a one-time backfill,
+then back to something sensible so new listings show up quickly.
+
+**Deletes** belong in the same pipeline. When a listing is delisted, send
+`{"delete":{"_index":"listings","_id":"L-9"}}` in bulk. If you only ever index and never delete,
+**ghost listings** hang around in search for months. Track **index lag**: wall clock from OLTP
+update to the doc being searchable.
+
+### Mapping before you load
+
+Define field types before the big load. Dynamic mapping will guess wrong sometimes (`price` as
+text, dates as strings). A minimal mapping might use `text` for `title`, `keyword` for `category`,
+`float` for `price`. If you get it wrong at billions of docs, you **reindex into a new index** and
+swap an alias. There is no quick `ALTER` that fixes analyzers in place.
+
+---
+
+## Query Execution
+
+Example query: `wireless camera` with filter `category:electronics` and `price_max=500`.
+
+1. **Parse.** The same analyzer you used at index time turns the query into terms (`wireless`,
+   `camera`).
+2. **Fan-out.** Each **shard** owns a slice of the inverted index. A coordinator node asks every
+   primary shard in parallel.
+3. **Fetch posting lists** for each term on each shard.
+4. **Boolean merge.** Multi-term search often defaults to AND (both terms required); optional
+   clauses use OR.
+5. **Filter.** Structured fields (`category`, price range) drop candidates without affecting the
+   relevance score.
+6. **Score** what is left using the ranking logic below.
+7. **Paginate.** Return the top 20 ids and snippets; pull anything missing from OLTP or cache if
+   you did not store it in the index.
+
+### Ranking without the math wall
+
+You want listings that **mention the terms** but not listings where every word on the site is
+`camera`. Intuition:
+
+- **Term frequency (TF)** — more mentions can help, but with **saturation** (the 50th
+  `camera` should not beat a focused title)
+- **Inverse document frequency (IDF)** — rare terms (`mirrorless`) weigh more than common
+  ones (`the`)
+
+**Okapi BM25** is the default relevance formula in Lucene-based engines. It is TF/IDF with sane
+saturation baked in so spammy repetition does not win. In interviews I say: merge posting lists,
+score with BM25, then apply business boosts.
+
+On top of that you multiply by business signals: boost in-stock listings, reserve slots for
+sponsored results, nudge trusted sellers. Full **learning to rank** from click logs is a later
+version; BM25 plus a handful of boosts ships a lot of marketplaces.
+
+**Field boosts** stop a SKU buried in description from beating a clean title match. Elasticsearch
+query DSL expresses that as `title^3` versus plain description.
+
+**Autocomplete** wants its own index (edge n-grams or a completion suggester). Running full
+posting-list scans on every keystroke will not survive typeahead traffic.
+
+<Mermaid chart={`flowchart LR
+  Q[Query parse] --> Fan[Shard fan-out]
+  Fan --> S0[Shard 0 postings]
+  Fan --> S1[Shard 1 postings]
+  Fan --> Sn[Shard N postings]
+  S0 --> Merge[Intersect / union]
+  S1 --> Merge
+  Sn --> Merge
+  Merge --> Rank[Score BM25 + boosts]
+  Rank --> Page[Top-K page]
+`} />
+
+---
+
+## API Surface (Brief)
+
+Keep the search API thin: auth, query parsing, and rate limits live in your service. The cluster
+does token lookup and scoring. That split makes it easier to swap engines or clamp abuse without
+forking ranking logic twice.
+
+```http
+GET /v1/search?q=wireless+camera&category=electronics&price_max=500&size=20
+GET /v1/suggest?q=wir&limit=10
+GET /v1/listings/{id}   # OLTP or cache for snippet fields if not stored in index
+```
+
+`page` + `offset` is fine for early pages; switch to **`search_after` cursors** once
+users page deep. Protect typeahead with aggressive [rate limits](/blog/system-design-rate-limiter)
+and separate index.
+
+---
+
+## Sharding Search
+
+When the inverted index outgrows one machine’s disk or CPU, you **shard**: split documents across
+nodes. One user query still **fans out** to every shard (the scatter step). Each shard returns its
+local top candidates; the coordinator **gathers** them and produces a global top-K page.
+
+Shard by **hash(term)** or **hash(doc_id)** depending on engine:
+
+| Strategy | Pros | Cons |
+|----------|------|------|
+| **Term-based sharding** | Single-term lookup hits one shard | Hot terms skew shards ("iphone") |
+| **Document-based sharding** | Even doc distribution | Query must fan out to all shards |
+
+Elasticsearch uses primary shards with routing keys; scatter-gather on query is
+expected. [Consistent hashing](/blog/system-design-consistent-hashing) helps when
+you rebalance shards.
+
+**Replicas:** search is read-heavy. Replica shards take query traffic and keep search up when a
+node disappears.
+
+---
+
+## Storage and Memory Trade-offs
+
+Posting lists compress, but a **hot term** can still point at millions of document ids, and
+intersecting those lists burns CPU. Engines use tricks like:
+
+- Skip lists / leap structures on sorted posting lists
+- Capping prefix expansion
+- Caching top queries ([CDN](/blog/system-design-cdn-and-edge-caching) for popular result pages where product allows)
+
+**Source of truth:** OLTP database or document store — search index is a **derived**
+view you can rebuild from snapshots + logs.
+
+---
+
+## Trade-offs: When to Use What
+
+| Choice | Use when | Avoid when |
+|--------|----------|------------|
+| Managed OpenSearch/Elastic | Team wants speed, tolerates ops cost | Tiny catalog, under 100k docs — Postgres full-text may suffice |
+| Postgres `tsvector` | Moderate scale, few fields | Heavy faceting, extreme QPS, complex ranking |
+| Separate search cluster | Search SLA independent from OLTP | You cannot accept eventual index lag |
+| Sync indexing in API | Never at scale | — |
+
+---
+
+## What Breaks When…
+
+### Indexing synchronously in the write API
+
+Listing create P99 shoots up because you wait on Elasticsearch inside the request. If the cluster
+hiccups, commerce writes fail too. Move indexing async.
+
+### No analyzer consistency
+
+Index stemmed `running` but the query still searches `run`, and you get zero results. Use the same
+analyzer chain on index and query.
+
+### Deep pagination with `from=100000`
+
+The engine sorts a huge candidate set to skip a million rows. Switch to `search_after` cursors for
+deep pages.
+
+### Hot term on one shard
+
+One celebrity product name dominates a shard’s posting list and saturates a node. Mitigate with
+routing tweaks, query cache, or splitting hot categories into their own index.
+
+### Treating search as source of truth
+
+The index says in stock; OLTP already sold the last unit. Re-check critical fields from OLTP or
+use a short TTL confirmation before checkout trusts search alone.
+
+---
+
+## Common Mistakes I Made
+
+### Sharding OLTP and assuming search followed automatically
+
+We scaled Postgres and replicas while search still lived on a single Elasticsearch node. Plan
+search cluster capacity when the catalog grows, not after p99 search latency alerts fire.
+
+### Ignoring delete/update propagation
+
+Delisted products kept appearing for months because we never sent deletes to the index. Wire deletes
+into the pipeline and alert on lag.
+
+### One giant catch-all field
+
+We concatenated title, SKU, and description into one analyzed blob, so SKU tokens swamped title
+matches. Separate fields and boost title (`title^3`, `description^1`).
+
+---
+
+## Key Takeaways
+
+1. Search is really "given these terms, which document ids match?" Inverted indexes answer that; `LIKE` on rows scans the catalog.
+2. Rows store document → terms forward. Engines maintain term → documents inverted, as a derived structure you can rebuild.
+3. Run the same analyzer at index time and query time. Stemming or lowercase mismatches produce empty result sets with no obvious error.
+4. You usually own CDC, JSON shaping, and `_bulk` ingest. Lucene inside the cluster owns posting lists.
+5. Reads flow parse → shard fan-out → posting lists → filters on structured fields → BM25 score → page. Facets filter; they are not full-text search.
+6. OLTP stays authoritative. The search index lags on purpose; async ingest, explicit deletes, and lag metrics keep ghosts rare.
+7. Every query hits every shard. Replicas absorb read QPS; hot terms and celebrity SKUs need skew planning.
+8. Shallow pages can use offset. Deep pagination needs `search_after` cursors so you are not sorting millions of candidates to skip rows.
+9. Postgres full-text is fine for smaller catalogs. Move to a dedicated cluster when QPS, faceting, and ranking complexity outgrow it.
+
+---
+
+## Test Your Understanding
+
+<Quiz quizId="system-design-search-at-scale" />
+
+---
+
+**Prior in series:** [Design a Chat System](/blog/system-design-chat-system)
+
+**Next in series:** [Event Logs, CDC, and Stream Processing](/blog/system-design-event-logs-and-stream-processing)
+
+Happy coding!

@@ -74,6 +74,30 @@
         { "id": "d", "text": "Requires a global lock on the cluster", "correct": false }
       ],
       "explanation": "Merge posting lists (intersect/union) before scoring survivors."
+    },
+    {
+      "id": "q7",
+      "type": "multiple-choice",
+      "question": "Autocomplete at scale usually needs:",
+      "options": [
+        { "id": "a", "text": "Running the full inverted index on every keystroke", "correct": false },
+        { "id": "b", "text": "A separate prefix or completion index with tight rate limits", "correct": true },
+        { "id": "c", "text": "Strong consistency with OLTP on every character typed", "correct": false },
+        { "id": "d", "text": "Disabling analyzers on the main index", "correct": false }
+      ],
+      "explanation": "Typeahead is a different access pattern — edge n-grams or dedicated suggest indices, plus protection from abusive QPS."
+    },
+    {
+      "id": "q8",
+      "type": "multiple-choice",
+      "question": "Document-based sharding of a search index means:",
+      "options": [
+        { "id": "a", "text": "A single-term query always hits one shard", "correct": false },
+        { "id": "b", "text": "Queries typically fan out to every shard, then merge results", "correct": true },
+        { "id": "c", "text": "Posting lists cannot exist", "correct": false },
+        { "id": "d", "text": "OLTP and search must share the same primary key shard map", "correct": false }
+      ],
+      "explanation": "Even doc distribution trades scatter-gather on read for even storage; term-based routing reduces fan-out but risks hot terms."
     }
   ]
 }
